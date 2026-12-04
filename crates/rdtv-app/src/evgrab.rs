@@ -113,14 +113,19 @@ fn bit(bits: &[u8], n: usize) -> bool {
     bits.get(n / 8).is_some_and(|b| b & (1 << (n % 8)) != 0)
 }
 
-/// The name of one of the TV's own input devices. Whole words only: "Apple Magic Keyboard"
-/// and "Magic Mouse" are the user's, "LGE m-RCU" and "IoT keypad" are the TV's.
+/// The name of one of the TV's own input devices ("LGE m-RCU", "IoT keypad", the Magic
+/// Remote): left to the TV, so the remote keeps pointing. Distinctive tokens match anywhere
+/// in the name, so a joined-up name such as "LGEMagicRemote" is still the TV's; short common
+/// ones match whole words only, so "Riotoro Keyboard" is not mistaken for "IoT". "Magic" is
+/// not a token at all: "Apple Magic Keyboard" and "Magic Mouse" are the user's.
 fn tv_own_name(name: &str) -> bool {
-    const WORDS: [&str; 10] = [
-        "lge", "rcu", "mrcu", "remote", "iot", "lot", "keypad", "audio", "virtual", "uinput",
-    ];
-    name.split(|c: char| !c.is_ascii_alphanumeric())
-        .any(|w| WORDS.iter().any(|t| w.eq_ignore_ascii_case(t)))
+    const ANYWHERE: [&str; 5] = ["lge", "rcu", "remote", "virtual", "uinput"];
+    const WORDS: [&str; 4] = ["iot", "lot", "keypad", "audio"];
+    let lower = name.to_ascii_lowercase();
+    ANYWHERE.iter().any(|t| lower.contains(t))
+        || lower
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|w| WORDS.contains(&w))
 }
 
 /// A full keyboard: letters, space, Enter and Shift (the Magic Remote and IR receivers lack
@@ -393,6 +398,7 @@ mod tests {
         assert!(looks_like_keyboard("Magic Keyboard", BUS_BLUETOOTH, &kb));
         assert!(looks_like_keyboard("Riotoro Keyboard", BUS_USB, &kb));
         assert!(!looks_like_keyboard("LGE m-RCU", BUS_BLUETOOTH, &kb));
+        assert!(!looks_like_keyboard("LGEMagicRemote", BUS_BLUETOOTH, &kb));
         // A remote: arrows, OK, digits, but no letters.
         let remote = bits(&[103, 108, 105, 106, 28, 2, 3, 4]);
         assert!(!looks_like_keyboard("BT remote", BUS_BLUETOOTH, &remote));
@@ -405,6 +411,7 @@ mod tests {
         assert!(looks_like_mouse("Logitech M720", BUS_BLUETOOTH, &keys, &rel));
         assert!(!looks_like_mouse("LGE Magic Remote", BUS_BLUETOOTH, &keys, &rel));
         assert!(!looks_like_mouse("Magic Remote", BUS_BLUETOOTH, &keys, &rel));
+        assert!(!looks_like_mouse("LGEMagicRemote", BUS_BLUETOOTH, &keys, &rel));
         assert!(looks_like_mouse("Apple Magic Mouse", BUS_BLUETOOTH, &keys, &rel));
         assert!(!looks_like_mouse("Mouse", 0x06, &keys, &rel));
         assert!(!looks_like_mouse(

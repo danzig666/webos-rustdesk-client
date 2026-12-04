@@ -199,11 +199,11 @@ impl LanScan {
     }
 }
 
-/// Online status of the listed computers, from the ID server (as the RustDesk client shows
-/// it). Refreshed every 30 s while Home is open, and at once when new IDs appear.
 /// One status query's answer: (profile id, computer ids asked, online or unknown for each).
 type OnlineAnswer = (String, Vec<String>, Vec<Option<bool>>);
 
+/// Online status of the listed computers, from the ID server (as the RustDesk client shows
+/// it). Refreshed every 30 s while Home is open, and at once when new IDs appear.
 #[derive(Default)]
 pub struct OnlineStatus {
     slot: Option<Slot<OnlineAnswer>>,
