@@ -2320,10 +2320,8 @@ pub fn draw_modal(app: &mut App, f: &mut Frame) {
                         }
                     }
                 }
-                _ if !busy => {
-                    if f.button(id("upd-later"), r(510, 660, 900, 90), "Close", false) {
-                        close = true;
-                    }
+                _ if !busy && f.button(id("upd-later"), r(510, 660, 900, 90), "Close", false) => {
+                    close = true;
                 }
                 _ => {}
             }
@@ -2542,16 +2540,15 @@ pub fn draw_editor(app: &mut App, f: &mut Frame) {
             "Type on phone"
         },
         false,
-    ) {
-        if ed.phone.take().is_none() {
-            match crate::phone_input::PhoneInput::start(&app.rt, label, ed.secret) {
-                Ok(p) => {
-                    ed.phone_qr = qr_of(&p.url);
-                    ed.phone = Some(p);
-                    ed.phone_error = None;
-                }
-                Err(e) => ed.phone_error = Some(e),
+    ) && ed.phone.take().is_none()
+    {
+        match crate::phone_input::PhoneInput::start(&app.rt, label, ed.secret) {
+            Ok(p) => {
+                ed.phone_qr = qr_of(&p.url);
+                ed.phone = Some(p);
+                ed.phone_error = None;
             }
+            Err(e) => ed.phone_error = Some(e),
         }
     }
     if let Some(p) = &ed.phone {

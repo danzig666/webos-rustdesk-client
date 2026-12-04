@@ -179,10 +179,13 @@ const BACKGROUND_GRACE: Duration = Duration::from_millis(2500);
 /// No input for this long in a session lets the TV's screen saver start again.
 const SCREENSAVER_IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
+/// A background job's result, taken by the UI thread once it is there.
+type Slot<T> = std::sync::Arc<std::sync::Mutex<Option<T>>>;
+
 /// LAN discovery state for the Home "Nearby" tab.
 #[derive(Default)]
 pub struct LanScan {
-    slot: Option<std::sync::Arc<std::sync::Mutex<Option<Result<Vec<rdtv_core::lan::LanPeer>, String>>>>>,
+    slot: Option<Slot<Result<Vec<rdtv_core::lan::LanPeer>, String>>>,
     pub started: Option<Instant>,
     pub peers: Vec<rdtv_core::lan::LanPeer>,
     pub error: Option<String>,
@@ -198,9 +201,12 @@ impl LanScan {
 
 /// Online status of the listed computers, from the ID server (as the RustDesk client shows
 /// it). Refreshed every 30 s while Home is open, and at once when new IDs appear.
+/// One status query's answer: (profile id, computer ids asked, online or unknown for each).
+type OnlineAnswer = (String, Vec<String>, Vec<Option<bool>>);
+
 #[derive(Default)]
 pub struct OnlineStatus {
-    slot: Option<std::sync::Arc<std::sync::Mutex<Option<(String, Vec<String>, Vec<Option<bool>>)>>>>,
+    slot: Option<Slot<OnlineAnswer>>,
     last: Option<(Instant, String, Vec<String>)>,
     /// (profile id, computer id) → online.
     pub known: std::collections::HashMap<(String, String), bool>,

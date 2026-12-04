@@ -92,6 +92,8 @@ fn main() {
         client_name: "RustCouch probe".into(),
         force_relay: false,
         access_token: String::new(),
+        hwid: Vec::new(),
+        trusted: false,
     };
     let h = session::start(
         rt.handle(),
