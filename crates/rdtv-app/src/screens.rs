@@ -1288,6 +1288,7 @@ pub fn diagnostics_text(app: &App) -> String {
             app.kbgrab.status.chars().take(300).collect()
         }
     ));
+    s.push_str(&format!("TV pointer: {}\n", app.tv_pointer.status));
     let keys = crate::keys::recent_keys();
     s.push_str(&format!(
         "Last keys (+ press, - release; newest last): {}\n",
