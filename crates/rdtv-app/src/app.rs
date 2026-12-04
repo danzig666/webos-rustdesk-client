@@ -149,8 +149,8 @@ pub struct App {
     pub kbgrab: crate::evgrab::InputGrab,
     /// "Trust this TV" was ticked at 2FA: remember it for the computer once connected.
     pending_trust: bool,
-    /// The TV's own pointer is hidden because a captured mouse is in use.
-    tv_cursor_hidden: bool,
+    /// The TV's own pointer, hidden while a captured mouse is in use.
+    pub tv_pointer: crate::tvpointer::TvPointer,
     /// Last remote/keyboard/pointer input, for the screen saver policy.
     last_input: Instant,
     /// What SDL was last told (None = not yet: SDL's own default blocks the screen saver).
@@ -179,10 +179,13 @@ const BACKGROUND_GRACE: Duration = Duration::from_millis(2500);
 /// No input for this long in a session lets the TV's screen saver start again.
 const SCREENSAVER_IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
+/// A background job's result, taken by the UI thread once it is there.
+type Slot<T> = std::sync::Arc<std::sync::Mutex<Option<T>>>;
+
 /// LAN discovery state for the Home "Nearby" tab.
 #[derive(Default)]
 pub struct LanScan {
-    slot: Option<std::sync::Arc<std::sync::Mutex<Option<Result<Vec<rdtv_core::lan::LanPeer>, String>>>>>,
+    slot: Option<Slot<Result<Vec<rdtv_core::lan::LanPeer>, String>>>,
     pub started: Option<Instant>,
     pub peers: Vec<rdtv_core::lan::LanPeer>,
     pub error: Option<String>,
@@ -196,11 +199,14 @@ impl LanScan {
     }
 }
 
+/// One status query's answer: (profile id, computer ids asked, online or unknown for each).
+type OnlineAnswer = (String, Vec<String>, Vec<Option<bool>>);
+
 /// Online status of the listed computers, from the ID server (as the RustDesk client shows
 /// it). Refreshed every 30 s while Home is open, and at once when new IDs appear.
 #[derive(Default)]
 pub struct OnlineStatus {
-    slot: Option<std::sync::Arc<std::sync::Mutex<Option<(String, Vec<String>, Vec<Option<bool>>)>>>>,
+    slot: Option<Slot<OnlineAnswer>>,
     last: Option<(Instant, String, Vec<String>)>,
     /// (profile id, computer id) → online.
     pub known: std::collections::HashMap<(String, String), bool>,
@@ -314,7 +320,7 @@ impl App {
             focus_lost_at: None,
             kbgrab: Default::default(),
             pending_trust: false,
-            tv_cursor_hidden: false,
+            tv_pointer: Default::default(),
             last_input: Instant::now(),
             screensaver_blocked: None,
             audio_out: None,
@@ -383,22 +389,24 @@ impl App {
                     GrabEvent::Motion(dx, dy) => {
                         let st = &self.store.state.settings;
                         a.grabbed_motion(dx, dy, st.mouse_speed, st.mouse_accel);
-                        if !self.tv_cursor_hidden {
-                            set_tv_cursor(false);
-                            self.tv_cursor_hidden = true;
-                        }
+                        self.tv_pointer.mouse_used(Instant::now());
                     }
-                    GrabEvent::Button(b, down) => a.grabbed_button(b, down),
-                    GrabEvent::Wheel(dx, dy) => a.grabbed_wheel(dx, dy),
+                    GrabEvent::Button(b, down) => {
+                        a.grabbed_button(b, down);
+                        self.tv_pointer.mouse_used(Instant::now());
+                    }
+                    GrabEvent::Wheel(dx, dy) => {
+                        a.grabbed_wheel(dx, dy);
+                        self.tv_pointer.mouse_used(Instant::now());
+                    }
                 }
             }
             if was && !self.kbgrab.active() {
                 a.grab_ended();
             }
         }
-        if self.tv_cursor_hidden && !self.kbgrab.has_mouse() {
-            set_tv_cursor(true);
-            self.tv_cursor_hidden = false;
+        if self.tv_pointer.hidden() && !self.kbgrab.has_mouse() {
+            self.tv_pointer.show("no mouse captured any more");
         }
     }
 
@@ -984,13 +992,23 @@ impl App {
     }
 
     fn handle_input(&mut self, i: In) {
-        // The Magic Remote moved: give the TV its pointer back.
-        if matches!(i, In::PointerMove { .. }) && self.tv_cursor_hidden {
-            set_tv_cursor(true);
-            self.tv_cursor_hidden = false;
+        // Pointer input from SDL is the Magic Remote (a captured mouse never reaches SDL):
+        // give the TV its pointer back once the remote is really in use.
+        match &i {
+            In::PointerMove { x, y } => {
+                self.tv_pointer.remote_moved(*x, *y, Instant::now());
+                if self.tv_pointer.hidden() {
+                    // Settling, pointer-enter or jitter while the captured mouse is in use: not
+                    // the remote taking over, so the host cursor stays with the mouse.
+                    return;
+                }
+            }
+            In::PointerButton { down: true, .. } => self.tv_pointer.remote_button(),
+            _ => {}
         }
         match &i {
             In::Quit => {
+                self.tv_pointer.show("quitting");
                 self.end_session(false, "quit");
                 self.quit = true;
                 return;
@@ -1385,21 +1403,5 @@ pub fn friendly_error(msg: &str, kind: FailureKind) -> String {
             "The RustDesk server says:\n\n{msg}\n\nChoose Sign in to log in on your phone with Google, GitHub or Microsoft (free), then try again."
         ),
         FailureKind::Other => msg.to_owned(),
-    }
-}
-
-/// Show or hide the TV's own pointer (`SDL_webOSCursorVisibility`, when SDL-webOS has it).
-fn set_tv_cursor(visible: bool) {
-    type CursorFn = unsafe extern "C" fn(sdl2::sys::SDL_bool) -> sdl2::sys::SDL_bool;
-    if let Some(p) = crate::hwplane::sym(c"SDL_webOSCursorVisibility") {
-        // SAFETY: the symbol has this signature in SDL-webOS's SDL_system.h.
-        let f: CursorFn = unsafe { std::mem::transmute(p) };
-        let v = if visible {
-            sdl2::sys::SDL_bool::SDL_TRUE
-        } else {
-            sdl2::sys::SDL_bool::SDL_FALSE
-        };
-        unsafe { f(v) };
-        log::info!("TV pointer {}", if visible { "shown" } else { "hidden" });
     }
 }

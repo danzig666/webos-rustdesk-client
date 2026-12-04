@@ -113,17 +113,27 @@ fn bit(bits: &[u8], n: usize) -> bool {
     bits.get(n / 8).is_some_and(|b| b & (1 << (n % 8)) != 0)
 }
 
+/// The name of one of the TV's own input devices ("LGE m-RCU", "IoT keypad", the Magic
+/// Remote): left to the TV, so the remote keeps pointing. Distinctive tokens match anywhere
+/// in the name, so a joined-up name such as "LGEMagicRemote" is still the TV's; short common
+/// ones match whole words only, so "Riotoro Keyboard" is not mistaken for "IoT". "Magic" is
+/// not a token at all: "Apple Magic Keyboard" and "Magic Mouse" are the user's.
+fn tv_own_name(name: &str) -> bool {
+    const ANYWHERE: [&str; 5] = ["lge", "rcu", "remote", "virtual", "uinput"];
+    const WORDS: [&str; 4] = ["iot", "lot", "keypad", "audio"];
+    let lower = name.to_ascii_lowercase();
+    ANYWHERE.iter().any(|t| lower.contains(t))
+        || lower
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|w| WORDS.contains(&w))
+}
+
 /// A full keyboard: letters, space, Enter and Shift (the Magic Remote and IR receivers lack
 /// letter keys), on a USB or Bluetooth bus, and not one of the TV's own input devices by
 /// name. On an LG C3 the remote's Back arrives through "IoT keypad", and the Bluetooth stack
 /// has a "Bluetooth-audio-source" device; both claim a full key set.
 pub fn looks_like_keyboard(name: &str, bus: u16, key_bits: &[u8]) -> bool {
-    let lname = name.to_ascii_lowercase();
-    let remote = [
-        "lge", "magic", "remote", "rcu", "iot", "lot ", "keypad", "audio", "virtual", "uinput",
-    ]
-    .iter()
-    .any(|w| lname.contains(w));
+    let remote = tv_own_name(name);
     let keys = [30usize, 44, 57, 28, 42] // KEY_A, KEY_Z, KEY_SPACE, KEY_ENTER, KEY_LEFTSHIFT
         .iter()
         .all(|&k| bit(key_bits, k));
@@ -133,12 +143,7 @@ pub fn looks_like_keyboard(name: &str, bus: u16, key_bits: &[u8]) -> bool {
 /// A mouse: relative X and Y and a left button, on a USB or Bluetooth bus, not one of the
 /// TV's own devices by name (the Magic Remote's pointer must stay with the TV).
 pub fn looks_like_mouse(name: &str, bus: u16, key_bits: &[u8], rel_bits: &[u8]) -> bool {
-    let lname = name.to_ascii_lowercase();
-    let tv_own = [
-        "lge", "magic", "remote", "rcu", "iot", "lot ", "keypad", "audio", "virtual", "uinput",
-    ]
-    .iter()
-    .any(|w| lname.contains(w));
+    let tv_own = tv_own_name(name);
     bit(rel_bits, REL_X as usize)
         && bit(rel_bits, REL_Y as usize)
         && bit(key_bits, BTN_LEFT as usize)
@@ -390,6 +395,10 @@ mod tests {
         assert!(!looks_like_keyboard("IoT keypad", BUS_BLUETOOTH, &kb));
         assert!(!looks_like_keyboard("Bluetooth-audio-source", BUS_BLUETOOTH, &kb));
         assert!(looks_like_keyboard("MX Keys Mini Keyboard", BUS_BLUETOOTH, &kb));
+        assert!(looks_like_keyboard("Magic Keyboard", BUS_BLUETOOTH, &kb));
+        assert!(looks_like_keyboard("Riotoro Keyboard", BUS_USB, &kb));
+        assert!(!looks_like_keyboard("LGE m-RCU", BUS_BLUETOOTH, &kb));
+        assert!(!looks_like_keyboard("LGEMagicRemote", BUS_BLUETOOTH, &kb));
         // A remote: arrows, OK, digits, but no letters.
         let remote = bits(&[103, 108, 105, 106, 28, 2, 3, 4]);
         assert!(!looks_like_keyboard("BT remote", BUS_BLUETOOTH, &remote));
@@ -401,6 +410,9 @@ mod tests {
         let rel = [0b0000_0011u8, 0b0000_0001]; // REL_X, REL_Y, REL_WHEEL
         assert!(looks_like_mouse("Logitech M720", BUS_BLUETOOTH, &keys, &rel));
         assert!(!looks_like_mouse("LGE Magic Remote", BUS_BLUETOOTH, &keys, &rel));
+        assert!(!looks_like_mouse("Magic Remote", BUS_BLUETOOTH, &keys, &rel));
+        assert!(!looks_like_mouse("LGEMagicRemote", BUS_BLUETOOTH, &keys, &rel));
+        assert!(looks_like_mouse("Apple Magic Mouse", BUS_BLUETOOTH, &keys, &rel));
         assert!(!looks_like_mouse("Mouse", 0x06, &keys, &rel));
         assert!(!looks_like_mouse(
             "Logitech M720",

@@ -94,9 +94,11 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     }
 }
 
+type CheckSlot = Arc<Mutex<Option<Result<Release, String>>>>;
+
 #[derive(Default)]
 pub struct UpdateState {
-    slot: Option<Arc<Mutex<Option<Result<Release, String>>>>>,
+    slot: Option<CheckSlot>,
     /// Newest version in the catalog, once known.
     pub latest: Option<String>,
     pub release: Option<Release>,

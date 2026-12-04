@@ -12,6 +12,7 @@ mod phone_input;
 mod platform;
 mod screens;
 mod session_view;
+mod tvpointer;
 mod ui;
 mod updates;
 mod view;
