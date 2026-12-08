@@ -2269,12 +2269,18 @@ pub fn draw_modal(app: &mut App, f: &mut Frame) {
         Modal::Update => {
             use crate::updates::Install;
             let latest = app.updates.available().unwrap_or("").to_owned();
-            let panel = r(460, 260, 1000, 520);
+            let notes = app
+                .updates
+                .release
+                .as_ref()
+                .map(|r| r.notes.clone())
+                .unwrap_or_default();
+            let panel = r(410, 60, 1100, 960);
             f.g.round(panel, 28, theme::PANEL);
             f.g.text(
                 &format!("Update to {latest}"),
-                510,
-                300,
+                460,
+                100,
                 size::TITLE,
                 true,
                 theme::TEXT,
@@ -2291,7 +2297,50 @@ pub fn draw_modal(app: &mut App, f: &mut Frame) {
                 Install::Installed => "Installed. Open RustCouch again to use the new version.".into(),
                 Install::Failed(e) => format!("The update did not install: {e}."),
             };
-            f.g.paragraph(&text, 510, 380, 900, size::BODY, theme::TEXT_DIM);
+            let mut y = 175 + f.g.paragraph(&text, 460, 175, 1000, size::BODY, theme::TEXT_DIM);
+            // What changed, from each newer release's bullet changelog (newest first),
+            // as much as fits above the buttons.
+            let bottom = if matches!(st, Install::Failed(_)) {
+                760
+            } else {
+                850
+            };
+            let mut cut = false;
+            'notes: for (version, bullets) in &notes {
+                y += 24;
+                if y + f.g.line_height(size::BODY) > bottom {
+                    cut = true;
+                    break;
+                }
+                f.g.text(
+                    &format!("What's new in {version}"),
+                    460,
+                    y,
+                    size::BODY,
+                    true,
+                    theme::TEXT,
+                );
+                y += f.g.line_height(size::BODY) + 6;
+                for b in bullets {
+                    let h = f.g.paragraph_height(b, 960, size::SMALL);
+                    if y + h > bottom {
+                        cut = true;
+                        break 'notes;
+                    }
+                    f.g.text("•", 470, y, size::SMALL, true, theme::ACCENT2);
+                    y += f.g.paragraph(b, 500, y, 960, size::SMALL, theme::TEXT_DIM) + 6;
+                }
+            }
+            if cut {
+                f.g.text(
+                    "… more in the release notes on GitHub",
+                    460,
+                    bottom + 6,
+                    size::SMALL,
+                    false,
+                    theme::TEXT_DIM,
+                );
+            }
             let busy = matches!(st, Install::Downloading(_) | Install::Installing);
             let mut close = false;
             match st {
@@ -2301,16 +2350,16 @@ pub fn draw_modal(app: &mut App, f: &mut Frame) {
                     } else {
                         "Install now"
                     };
-                    if f.button(id("upd-install"), r(510, 660, 440, 90), label, true) {
+                    if f.button(id("upd-install"), r(460, 900, 490, 90), label, true) {
                         app.updates.install();
                     }
-                    if f.button(id("upd-later"), r(970, 660, 440, 90), "Later", false) {
+                    if f.button(id("upd-later"), r(970, 900, 490, 90), "Later", false) {
                         close = true;
                     }
                     if matches!(st, Install::Failed(_))
                         && f.button(
                             id("upd-hb"),
-                            r(510, 560, 900, 80),
+                            r(460, 800, 1000, 80),
                             "Open Homebrew Channel instead",
                             false,
                         )
@@ -2320,7 +2369,7 @@ pub fn draw_modal(app: &mut App, f: &mut Frame) {
                         }
                     }
                 }
-                _ if !busy && f.button(id("upd-later"), r(510, 660, 900, 90), "Close", false) => {
+                _ if !busy && f.button(id("upd-later"), r(460, 900, 1000, 90), "Close", false) => {
                     close = true;
                 }
                 _ => {}

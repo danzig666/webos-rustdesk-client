@@ -27,7 +27,7 @@ https://raw.githubusercontent.com/danzig666/webos-rustdesk-client/homebrew-repo/
 1. In the Homebrew Channel: **Settings → Add repository**, enter the URL above.
 2. **RustCouch** appears in the app list: open it and choose **Install**.
 3. Updates install from inside the app: when a new version is out, RustCouch asks once
-   (**Update to …**) and keeps an **Update … available** button on Home; **Install now** hands the
+   (**Update to …**, with the changelog of every version since yours) and keeps an **Update … available** button on Home; **Install now** hands the
    package to the Homebrew Channel, which downloads it, checks its SHA-256 and installs it
    (RustCouch closes meanwhile; open it again). Settings → **Check for updates now** checks on
    demand. Without the Homebrew Channel, the catalog's **Update** button there still works.

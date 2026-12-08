@@ -25,6 +25,53 @@ pub struct Release {
     pub version: String,
     pub ipk_url: String,
     pub sha256: String,
+    /// Changelog of every version newer than the running one, newest first: (version,
+    /// bullet points). Empty when the release notes could not be read.
+    pub notes: Vec<(String, Vec<String>)>,
+}
+
+const RELEASES_URL: &str =
+    "https://api.github.com/repos/danzig666/webos-rustdesk-client/releases?per_page=15";
+/// At most this many versions' notes are kept for the dialog.
+const MAX_NOTE_VERSIONS: usize = 5;
+
+/// The bullet points of each release newer than `current` (GitHub's releases list, whose
+/// text is the release's bullet changelog), newest first.
+pub fn parse_release_notes(json: &str, current: &str) -> Vec<(String, Vec<String>)> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
+    let mut out: Vec<(String, Vec<String>)> = list
+        .iter()
+        .filter(|r| r["draft"] != serde_json::Value::Bool(true))
+        .filter_map(|r| {
+            let version = r["tag_name"].as_str()?.trim_start_matches('v').to_owned();
+            if !is_newer(&version, current) {
+                return None;
+            }
+            let bullets: Vec<String> = r["body"]
+                .as_str()
+                .unwrap_or("")
+                .lines()
+                .filter_map(|l| {
+                    let l = l.trim();
+                    l.strip_prefix("* ").or_else(|| l.strip_prefix("- "))
+                })
+                .map(|l| l.replace('`', "").trim().to_owned())
+                .filter(|l| !l.is_empty())
+                .collect();
+            Some((version, bullets))
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        if is_newer(&a.0, &b.0) {
+            std::cmp::Ordering::Less
+        } else if is_newer(&b.0, &a.0) {
+            std::cmp::Ordering::Greater
+        } else {
+            std::cmp::Ordering::Equal
+        }
+    });
+    out.truncate(MAX_NOTE_VERSIONS);
+    out
 }
 
 pub fn parse_manifest(json: &str) -> Option<Release> {
@@ -33,6 +80,7 @@ pub fn parse_manifest(json: &str) -> Option<Release> {
         version: v["version"].as_str()?.to_string(),
         ipk_url: v["ipkUrl"].as_str()?.to_string(),
         sha256: v["ipkHash"]["sha256"].as_str()?.to_string(),
+        notes: Vec::new(),
     })
 }
 
@@ -113,13 +161,27 @@ impl UpdateState {
         let slot = Arc::new(Mutex::new(None));
         self.slot = Some(slot.clone());
         rt.spawn(async move {
-            let r = match rdtv_core::http::request("GET", MANIFEST_URL, None, None).await {
+            let mut r = match rdtv_core::http::request("GET", MANIFEST_URL, None, None).await {
                 Ok(resp) if resp.status == 200 => {
                     parse_manifest(&resp.body).ok_or_else(|| "catalog manifest is incomplete".to_owned())
                 }
                 Ok(resp) => Err(format!("catalog returned HTTP {}", resp.status)),
                 Err(e) => Err(e.to_string()),
             };
+            // A newer version: also read what changed (the dialog works without it).
+            if let Some(rel) = r
+                .as_mut()
+                .ok()
+                .filter(|rel| is_newer(&rel.version, current_version()))
+            {
+                match rdtv_core::http::request("GET", RELEASES_URL, None, None).await {
+                    Ok(resp) if resp.status == 200 => {
+                        rel.notes = parse_release_notes(&resp.body, current_version());
+                    }
+                    Ok(resp) => log::info!("release notes: HTTP {}", resp.status),
+                    Err(e) => log::info!("release notes: {e}"),
+                }
+            }
             if let Ok(mut g) = slot.lock() {
                 *g = Some(r);
             }
@@ -259,6 +321,22 @@ pub fn open_hbchannel(add_catalog: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_notes_newer_than_running() {
+        let json = r##"[
+            {"tag_name":"v0.12.2","draft":false,"body":"Changes:\n\n* Trust this TV `V2`.\n* Built on 1.5.5.\n"},
+            {"tag_name":"v0.12.10","body":"Changes:\n\n- Newest.\n"},
+            {"tag_name":"v0.12.1","body":"* Older.\n"},
+            {"tag_name":"v0.13.0","draft":true,"body":"* Draft.\n"}
+        ]"##;
+        let n = parse_release_notes(json, "0.12.1");
+        assert_eq!(n.len(), 2);
+        assert_eq!(n[0], ("0.12.10".to_owned(), vec!["Newest.".to_owned()]));
+        assert_eq!(n[1].0, "0.12.2");
+        assert_eq!(n[1].1, vec!["Trust this TV V2.", "Built on 1.5.5."]);
+        assert!(parse_release_notes("garbage", "0.1.0").is_empty());
+    }
 
     #[test]
     fn manifest_and_install_replies() {
