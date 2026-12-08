@@ -4,7 +4,7 @@ This is an engineering review, not legal advice. The final product name has not 
 
 ## Project license
 
-RustCouch is licensed under **AGPL-3.0-only** (`LICENSE`). The reason is that it links the AGPL-3.0 RustDesk crates `hbb_common` and `base` unmodified, and it ports AGPL-3.0 code from RustDesk's `src/client.rs`, `src/common.rs` and `src/client/io_loop.rs`. That upstream code is pinned as the git submodule `third_party/rustdesk` at `fada664` (tag 1.5.0). Each ported module states its origin.
+RustCouch is licensed under **AGPL-3.0-only** (`LICENSE`). The reason is that it links the AGPL-3.0 RustDesk crates `hbb_common` and `base` unmodified, and it ports AGPL-3.0 code from RustDesk's `src/client.rs`, `src/common.rs` and `src/client/io_loop.rs`. That upstream code is pinned as the git submodule `third_party/rustdesk` at `c8fcee5` (tag 1.5.5). Each ported module states its origin.
 
 ## Components and compatibility
 

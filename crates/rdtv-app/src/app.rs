@@ -670,6 +670,7 @@ impl App {
                 Sha256::digest(self.store.state.client_uuid.as_bytes()).to_vec()
             },
             trusted: rec.settings.trust_2fa,
+            trusted_token: self.store.trusted_token(&profile.id, &peer_id),
             access_token: {
                 // `id@public` / `id@server` go through another server: its own sign-in.
                 let (routed, _) = rdtv_core::transport::route_of(&profile, &target);
@@ -803,8 +804,10 @@ impl App {
             }
             SessionEvent::TwoFactorRequired { wrong, trust_offered } => {
                 // A code is asked although this TV was trusted: forget that.
-                if self.store.peer(&pid, &peer_id).settings.trust_2fa {
+                let had_token = !self.store.trusted_token(&pid, &peer_id).is_empty();
+                if self.store.peer(&pid, &peer_id).settings.trust_2fa || had_token {
                     self.store.peer_mut(&pid, &peer_id).settings.trust_2fa = false;
+                    self.store.set_trusted_token(&pid, &peer_id, &[]);
                     self.store.save();
                 }
                 self.pending_trust = false;
@@ -814,6 +817,12 @@ impl App {
                     trust: trust_offered,
                     trust_offered,
                 });
+            }
+            SessionEvent::TrustedToken(t) => {
+                self.store.set_trusted_token(&pid, &peer_id, &t);
+                self.store.peer_mut(&pid, &peer_id).settings.trust_2fa = true;
+                self.store.save();
+                log::info!("trusted-device credential stored for {peer_id}");
             }
             SessionEvent::RememberHash(h) => {
                 self.store.remember_password(&pid, &peer_id, &h);

@@ -94,6 +94,7 @@ fn main() {
         access_token: String::new(),
         hwid: Vec::new(),
         trusted: false,
+        trusted_token: Vec::new(),
     };
     let h = session::start(
         rt.handle(),

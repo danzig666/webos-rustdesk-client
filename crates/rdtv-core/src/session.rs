@@ -102,6 +102,10 @@ pub struct SessionRequest {
     /// earlier 2FA on this computer; the host then skips the 2FA code).
     pub hwid: Vec<u8>,
     pub trusted: bool,
+    /// Trusted-device V2 credential the host issued at an earlier "trust this device" 2FA
+    /// (RustDesk 1.5.4+ hosts; they no longer register the hwid kind). Sent with a password
+    /// login, only to a host whose key the ID server vouched for (or a direct address).
+    pub trusted_token: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,6 +190,8 @@ pub enum SessionEvent {
     },
     /// Store this salted hash for the profile+peer (user opted in).
     RememberHash(Vec<u8>),
+    /// The host issued (or migrated to) a trusted-device V2 credential: store it.
+    TrustedToken(Vec<u8>),
     /// The remembered hash was rejected; forget it.
     ForgetHash,
     Displays(Vec<DisplayDesc>),
@@ -340,7 +346,11 @@ fn option_message(req: &SessionRequest, route: Route) -> OptionMessage {
     msg
 }
 
+/// Upstream `trusted_devices::TOKEN_BYTES`.
+const TRUSTED_TOKEN_BYTES: usize = 32;
+
 fn login_msg(req: &SessionRequest, route: Route, password: Vec<u8>, session_id: u64) -> Message {
+    let with_password = !password.is_empty();
     let lr = LoginRequest {
         username: transport::route_of(&req.profile, &req.target)
             .1
@@ -353,6 +363,14 @@ fn login_msg(req: &SessionRequest, route: Route, password: Vec<u8>, session_id: 
         option: MessageField::some(option_message(req, route)),
         hwid: if req.trusted {
             req.hwid.clone().into()
+        } else {
+            Default::default()
+        },
+        // Upstream `trusted_devices::client::Session::login`: always advertise V2, and present
+        // the credential only together with a password.
+        trusted_device_v2_supported: true,
+        trusted_device_v2_token: if with_password {
+            req.trusted_token.clone().into()
         } else {
             Default::default()
         },
@@ -494,6 +512,12 @@ async fn run(
     let route = est.route;
     let secured = est.secured;
     let mut peer: Stream = est.stream;
+    // The V2 credential goes only to a host whose key the ID server signed (upstream binds it
+    // to that key); a direct address has no such key, upstream sends it there as well.
+    if !secured && matches!(req.target, Target::Id(_)) {
+        req.trusted_token.clear();
+    }
+    let mut trust_requested = false;
     emit(SessionEvent::Phase(Phase::LoggingIn));
     log::info!(
         "session {generation}: transport up ({}), secured={secured}",
@@ -577,7 +601,7 @@ async fn run(
                                 req.trusted = false;
                                 emit(SessionEvent::TwoFactorRequired {
                                     wrong: err == LOGIN_MSG_2FA_WRONG,
-                                    trust_offered: lr.enable_trusted_devices,
+                                    trust_offered: lr.enable_trusted_devices || lr.trusted_device_v2_supported,
                                 });
                             } else if err == LOGIN_MSG_NO_PASSWORD_ACCESS {
                                 emit(SessionEvent::Phase(Phase::WaitingApproval));
@@ -601,6 +625,12 @@ async fn run(
                                 if let Some((s, false)) = &login.sent {
                                     emit(SessionEvent::RememberHash(s.clone()));
                                 }
+                            }
+                            // Accepted only when asked for (trust ticked at 2FA) or as the
+                            // host's migration of an existing hwid trust, as upstream does.
+                            let token = lr.trusted_device_v2_token.to_vec();
+                            if token.len() == TRUSTED_TOKEN_BYTES && (trust_requested || req.trusted) {
+                                emit(SessionEvent::TrustedToken(token));
                             }
                             connected = true;
                             let session_hash = login.sent.as_ref().map(|(s, _)| s.clone());
@@ -719,11 +749,14 @@ async fn run(
                     }
                     SessionCommand::TwoFactor { code, trust } => {
                         let mut m = Message::new();
+                        // V2 hosts (1.5.4+) enrol on `trust_this_device`; older ones on the hwid.
                         m.set_auth_2fa(Auth2FA {
                             code,
                             hwid: if trust { req.hwid.clone().into() } else { Default::default() },
+                            trust_this_device: trust,
                             ..Default::default()
                         });
+                        trust_requested = trust;
                         req.trusted = trust;
                         peer.send(&m).await
                     }
@@ -837,6 +870,7 @@ mod tests {
             access_token: String::new(),
             hwid: vec![7; 32],
             trusted: false,
+            trusted_token: vec![9; 32],
         }
     }
 
@@ -860,6 +894,13 @@ mod tests {
         );
         assert_eq!(lr.username, "123456789");
         assert!(lr.hwid.is_empty());
+        assert!(lr.trusted_device_v2_supported);
+        assert!(
+            lr.trusted_device_v2_token.is_empty(),
+            "no token without a password"
+        );
+        let with_pw = login_msg(&req(), Route::Relay, vec![1; 32], 1);
+        assert_eq!(with_pw.login_request().trusted_device_v2_token.len(), 32);
         let mut trusted = req();
         trusted.trusted = true;
         assert_eq!(

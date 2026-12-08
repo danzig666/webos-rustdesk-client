@@ -9,7 +9,7 @@ as a workflow artifact, and `v*` tags publish a pre-release. A local Linux build
 | Input | Pin |
 |---|---|
 | Rust | 1.97.0 (`rust-toolchain.toml`), target `armv7-unknown-linux-gnueabi` |
-| RustDesk | submodule `third_party/rustdesk` at 1.5.0 `fada664`, `libs/hbb_common` `229b9045` |
+| RustDesk | submodule `third_party/rustdesk` at 1.5.5 `c8fcee5`, `libs/hbb_common` `4aa4ed26` |
 | webOS SDK | openlgtv/buildroot-nc4 `webos-a38c582` x86_64, sha256 `04ad3311…3616` (gcc 14.2, glibc 2.12 sysroot) |
 | SDL2 | webosbrew/SDL-webOS `release-2.30.12-webos.6` (upstream ABI), sha256 `63dc9ea2…c698` |
 | libvpx | 1.15.2, commit `d168454e` |

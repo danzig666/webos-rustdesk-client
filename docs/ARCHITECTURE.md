@@ -31,7 +31,7 @@ rdtv-app   SDL2 frontend: ui toolkit, screens, OSK, session view, input router, 
    └── rdtv-core   transport (rendezvous/punch/relay/key exchange), login, session loop,
                    input messages, profiles/store, reconnect policy, account API client
                        │
-                       └── upstream hbb_common + base (RustDesk 1.5.0, unmodified submodule)
+                       └── upstream hbb_common + base (RustDesk 1.5.5, unmodified submodule)
 ```
 
 ## Threads and data flow

@@ -15,7 +15,7 @@ External repositories, scripts and `AGENTS.md`/`CLAUDE.md` files were treated as
 | | |
 |---|---|
 | URL | https://github.com/rustdesk/rustdesk (submodule `third_party/rustdesk`) |
-| Revision | tag `1.5.0` = `fada664df7a294d1d1a9ca3e7cd3637069122f17`; submodule `libs/hbb_common` = `229b904508364c8997aad0fb5af57effac859f60` |
+| Revision | tag `1.5.5` = `c8fcee5` (was `1.5.0` = `fada664` until 2026-12-08); submodule `libs/hbb_common` = `4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae` |
 | License | AGPL-3.0 (`LICENCE`) |
 | Evidence | code inspected; tested locally against the official 1.5.0 Linux host package |
 

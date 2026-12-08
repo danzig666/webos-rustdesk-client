@@ -133,7 +133,7 @@ Then read the [user guide](docs/USER_GUIDE.md).
 
 ## How it works
 
-Rust, three crates on top of RustDesk 1.5.0's own `hbb_common` and `base` libraries (pinned
+Rust, three crates on top of RustDesk 1.5.5's own `hbb_common` and `base` libraries (pinned
 submodule, unmodified):
 
 * `rdtv-core`: rendezvous, hole punch/relay, key exchange, login and session loop, ported from

@@ -312,6 +312,8 @@ pub struct Secrets {
     pub passwords: BTreeMap<String, BTreeMap<String, String>>,
     /// profile id -> API access token
     pub tokens: BTreeMap<String, String>,
+    /// profile id -> peer id -> base64(trusted-device V2 credential issued by that computer)
+    pub trusted: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 pub struct Store {
@@ -469,6 +471,33 @@ impl Store {
             .entry(profile.to_owned())
             .or_default()
             .insert(peer.to_owned(), STANDARD.encode(salted_hash));
+    }
+
+    /// The trusted-device V2 credential a computer issued to this TV (empty when none).
+    pub fn trusted_token(&self, profile: &str, peer: &str) -> Vec<u8> {
+        use hbb_common::base64::{engine::general_purpose::STANDARD, Engine};
+        self.secrets
+            .trusted
+            .get(profile)
+            .and_then(|m| m.get(peer))
+            .and_then(|s| STANDARD.decode(s).ok())
+            .unwrap_or_default()
+    }
+
+    /// Store (non-empty) or forget (empty) a computer's trusted-device V2 credential.
+    pub fn set_trusted_token(&mut self, profile: &str, peer: &str, token: &[u8]) {
+        use hbb_common::base64::{engine::general_purpose::STANDARD, Engine};
+        if token.is_empty() {
+            if let Some(m) = self.secrets.trusted.get_mut(profile) {
+                m.remove(peer);
+            }
+        } else {
+            self.secrets
+                .trusted
+                .entry(profile.to_owned())
+                .or_default()
+                .insert(peer.to_owned(), STANDARD.encode(token));
+        }
     }
 
     pub fn forget_password(&mut self, profile: &str, peer: &str) {

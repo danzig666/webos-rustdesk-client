@@ -1,4 +1,4 @@
 ### Changes
 
-* The TV's large pointer stays hidden while a captured mouse is in use; it returns when the Magic Remote is really moved or clicked.
-* Apple Magic Keyboard and Magic Mouse are captured too.
+* "Trust this TV" at 2FA also works with RustDesk 1.5.4 and newer on the computer (trusted devices V2); older hosts keep the earlier method.
+* Built on RustDesk 1.5.5 (was 1.5.0).
