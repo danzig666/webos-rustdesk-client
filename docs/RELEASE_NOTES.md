@@ -1,3 +1,3 @@
 ### Changes
 
-* The update dialog shows what is new: the changelog of every version since the one installed.
+* Favorites and Recent show the computer's name on top and its ID below (computers never connected yet still show the ID).

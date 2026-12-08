@@ -447,16 +447,20 @@ fn home(app: &mut App, f: &mut Frame) {
                     Some((b, s)) => (b, Some(s.split('?').next().unwrap_or(s).to_owned())),
                     None => (pid.as_str(), None),
                 };
-                let title = if rec.alias.is_empty() {
-                    bare.to_owned()
-                } else {
+                // The computer's name on top (its alias, else the name it reported), the ID
+                // below; computers never connected yet show the ID on top.
+                let title = if !rec.alias.is_empty() {
                     rec.alias.clone()
+                } else if !rec.hostname.is_empty() {
+                    rec.hostname.clone()
+                } else {
+                    bare.to_owned()
                 };
                 let mut sub = vec![format!("ID {bare}")];
                 if let Some(v) = via {
                     sub.push(format!("via {v}"));
                 }
-                if !rec.hostname.is_empty() {
+                if !rec.hostname.is_empty() && rec.hostname != title {
                     sub.push(rec.hostname.clone());
                 }
                 if !rec.platform.is_empty() {
