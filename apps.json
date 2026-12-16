@@ -1,0 +1,31 @@
+{
+  "paging": {
+    "page": 1,
+    "count": 1,
+    "maxPage": 1,
+    "itemsTotal": 1
+  },
+  "packages": [
+    {
+      "id": "io.github.danzig666.remotedesktv",
+      "title": "RustCouch",
+      "iconUri": "https://raw.githubusercontent.com/danzig666/webos-rustdesk-client/homebrew-repo/icon.png",
+      "shortDescription": "Control your computer from the TV with the regular RustDesk app: Magic Remote mouse, full on-screen keyboard (US/Hungarian), hardware video, audio. Community project, not affiliated with RustDesk or LG.",
+      "manifestUrl": "io.github.danzig666.remotedesktv.manifest.json",
+      "manifest": {
+        "id": "io.github.danzig666.remotedesktv",
+        "version": "0.12.5",
+        "type": "native",
+        "title": "RustCouch",
+        "appDescription": "RustDesk-compatible remote desktop client (community project)",
+        "iconUri": "https://raw.githubusercontent.com/danzig666/webos-rustdesk-client/homebrew-repo/icon.png",
+        "sourceUrl": "https://github.com/danzig666/webos-rustdesk-client",
+        "rootRequired": false,
+        "ipkUrl": "https://github.com/danzig666/webos-rustdesk-client/releases/download/v0.12.5/io.github.danzig666.remotedesktv_0.12.5_arm.ipk",
+        "ipkHash": {
+          "sha256": "1735e3befc252215b4c7b8e0646319685b47263622c7daa95ea96d497bc5a411"
+        }
+      }
+    }
+  ]
+}
