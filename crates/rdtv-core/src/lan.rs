@@ -24,6 +24,11 @@ pub struct LanPeer {
     pub ip: IpAddr,
 }
 
+/// Bounds for one scan (upstream #17653): any device on the network can answer, so a flood
+/// of replies must not grow the list or the work without limit.
+const MAX_PEERS: usize = 256;
+const MAX_DATAGRAMS: usize = 4096;
+
 fn discovery_port() -> u16 {
     (RENDEZVOUS_PORT + 3) as u16
 }
@@ -81,6 +86,7 @@ pub fn discover(wait: Duration) -> ResultType<Vec<LanPeer>> {
     let mut resent = false;
     let mut found: BTreeMap<String, LanPeer> = BTreeMap::new();
     let mut buf = [0u8; 2048];
+    let mut datagrams = 0usize;
     loop {
         let now = Instant::now();
         if now >= deadline {
@@ -95,8 +101,15 @@ pub fn discover(wait: Duration) -> ResultType<Vec<LanPeer>> {
         socket.set_read_timeout(Some((deadline - now).min(Duration::from_millis(200))))?;
         match socket.recv_from(&mut buf) {
             Ok((n, from)) => {
+                datagrams += 1;
+                if datagrams > MAX_DATAGRAMS {
+                    log::warn!("LAN discovery: too many replies, stopping early");
+                    break;
+                }
                 if let Some(p) = parse_pong(&buf[..n], from.ip()) {
-                    found.entry(p.id.clone()).or_insert(p);
+                    if found.len() < MAX_PEERS || found.contains_key(&p.id) {
+                        found.entry(p.id.clone()).or_insert(p);
+                    }
                 }
             }
             Err(e)

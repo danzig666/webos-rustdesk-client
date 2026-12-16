@@ -141,6 +141,9 @@ pub struct ActiveSession {
     pub osk: Option<Osk>,
     /// Modifiers held on a grabbed keyboard (bits: 1 Ctrl, 2 Alt, 4 Shift, 8 Win).
     grab_mods: u8,
+    /// Lock state of the grabbed keyboard (Num Lock starts on, as on most PCs).
+    caps_lock: bool,
+    num_lock: bool,
     /// A captured mouse moved last (not the Magic Remote): draw the computer's cursor.
     pub grab_pointer: bool,
     grab_pos: (f32, f32),
@@ -332,6 +335,8 @@ impl ActiveSession {
             menu: Menu::None,
             osk: None,
             grab_mods: 0,
+            caps_lock: false,
+            num_lock: true,
             grab_pointer: false,
             grab_pos: (0.0, 0.0),
             last_grab_motion: None,
@@ -1316,9 +1321,20 @@ impl ActiveSession {
             .peer
             .as_ref()
             .and_then(|p| HostPlatform::from_peer(&p.platform));
-        if let Some(code) = host.and_then(|h| keymap::map_evdev(k.code, h)) {
+        // Caps Lock / Num Lock of the captured keyboard, toggled by its own lock keys (the
+        // TV does not see the keyboard, so this is the only record of it).
+        if k.down && !k.repeat {
+            match k.code {
+                58 => self.caps_lock = !self.caps_lock,
+                69 => self.num_lock = !self.num_lock,
+                _ => {}
+            }
+        }
+        if let Some((h, code)) = host.and_then(|h| Some((h, keymap::map_evdev(k.code, h)?))) {
             self.win_alone = false;
-            self.send_map_key(code, k.down);
+            let (caps, num) = keymap::lock_flags(k.code, h, self.caps_lock, self.num_lock);
+            self.held.note_map_key(code, k.down);
+            self.send(input::map_key_locked(code, k.down, caps, num));
         } else if let Some(sc) = usb.and_then(|u| sdl2::keyboard::Scancode::from_i32(u as i32)) {
             // Host platform unknown: the legacy path, as for keys arriving through SDL.
             if let Some(key) = Keycode::from_scancode(sc) {

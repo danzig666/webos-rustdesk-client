@@ -160,6 +160,29 @@ pub fn map_evdev(evdev: u16, host: HostPlatform) -> Option<u32> {
     map_code(usb_from_evdev(evdev)? as i32, host)
 }
 
+const EVDEV_CAPSLOCK: u16 = 58;
+
+/// Letter keys (evdev): Q–P, A–L, Z–M.
+fn is_letter(evdev: u16) -> bool {
+    matches!(evdev, 16..=25 | 30..=38 | 44..=50)
+}
+
+/// Keypad digits and decimal point (evdev), the keys Num Lock changes.
+fn is_numpad_digit(evdev: u16) -> bool {
+    matches!(evdev, 71..=73 | 75..=77 | 79..=83)
+}
+
+/// Lock flags to attach to the map-mode key `evdev`, given this keyboard's Caps Lock and
+/// Num Lock state: (Caps Lock, Num Lock). As upstream (`keyboard.rs`, lock modes): Caps Lock
+/// on letter keys, Num Lock on keypad digits; a macOS host gets Caps Lock on every key but
+/// Caps Lock itself, since it releases its Caps Lock on the first key without it (#17552).
+/// A host whose state differs toggles it before the key, so a missing flag would turn the
+/// computer's Caps Lock off for every letter.
+pub fn lock_flags(evdev: u16, host: HostPlatform, caps_on: bool, num_on: bool) -> (bool, bool) {
+    let caps = caps_on && (is_letter(evdev) || (host == HostPlatform::MacOs && evdev != EVDEV_CAPSLOCK));
+    (caps, num_on && is_numpad_digit(evdev))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,6 +206,18 @@ mod tests {
         assert_eq!(map_evdev(43, HostPlatform::Windows), Some(0x2b)); // backslash
         assert_eq!(map_evdev(15, HostPlatform::Linux), Some(23)); // Tab
         assert_eq!(usb_from_evdev(0x2ff), None);
+    }
+
+    #[test]
+    fn lock_flags_follow_upstream() {
+        let w = HostPlatform::Windows;
+        assert_eq!(lock_flags(30, w, true, true), (true, false)); // A
+        assert_eq!(lock_flags(2, w, true, true), (false, false)); // 1: letters only
+        assert_eq!(lock_flags(79, w, false, true), (false, true)); // KP 1
+        assert_eq!(lock_flags(30, w, false, false), (false, false));
+        let m = HostPlatform::MacOs;
+        assert_eq!(lock_flags(2, m, true, false), (true, false)); // macOS: every key
+        assert_eq!(lock_flags(58, m, true, false), (false, false)); // but Caps Lock itself
     }
 
     #[test]

@@ -1,3 +1,4 @@
 ### Changes
 
-* Favorites and Recent show the computer's name on top and its ID below (computers never connected yet still show the ID).
+* Captured keyboard: Caps Lock and Num Lock now work on the computer (letters were typed in lower case with Caps Lock on, and keypad digits acted as arrows).
+* From RustDesk upstream: Caps Lock stays on for a Mac across digits and symbols (#17552); LAN discovery limits how many replies a scan takes (#17653).

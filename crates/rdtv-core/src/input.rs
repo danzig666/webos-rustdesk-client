@@ -119,10 +119,24 @@ pub fn control_key(key: ControlKey, down: bool, press: bool, mods: Mods) -> Mess
 /// A physical key in map mode: `code` is the host-platform key code (see `keymap`), with real
 /// press/release so held modifiers stay held on the host.
 pub fn map_key(code: u32, down: bool) -> Message {
+    map_key_locked(code, down, false, false)
+}
+
+/// A map-mode key carrying the keyboard's lock state. The host compares these flags with its
+/// own Caps Lock / Num Lock before simulating the key and toggles its state to match
+/// (upstream `LockModesHandler`), so they must be sent where upstream sends them: see
+/// `keymap::lock_flags`.
+pub fn map_key_locked(code: u32, down: bool, caps_lock: bool, num_lock: bool) -> Message {
     let mut ev = KeyEvent::new();
     ev.set_chr(code);
     ev.down = down;
     ev.mode = KeyboardMode::Map.into();
+    if caps_lock {
+        ev.modifiers.push(ControlKey::CapsLock.into());
+    }
+    if num_lock {
+        ev.modifiers.push(ControlKey::NumLock.into());
+    }
     let mut msg = Message::new();
     msg.set_key_event(ev);
     msg
